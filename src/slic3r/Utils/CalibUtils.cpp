@@ -693,7 +693,7 @@ static void cut_model(Model &model, std::array<Vec3d, 4> plane_points, ModelObje
         auto *object = model.add_object(*model_object);
         object->sort_volumes(true);
         std::string object_name = object->name.empty() ? fs::path(object->input_file).filename().string() : object->name;
-        object->ensure_on_bed();
+        object->ensure_on_bed(false, true);
     }
 }
 
@@ -714,7 +714,7 @@ static void read_model_from_file(const std::string& input_file, Model& model)
 
     model.add_default_instances();
     for (auto object : model.objects)
-        object->ensure_on_bed();
+        object->ensure_on_bed(false, true);
 }
 
 std::array<Vec3d, 4> get_cut_plane_points(const BoundingBoxf3 &bbox, const double &cut_height)
@@ -975,7 +975,7 @@ bool CalibUtils::calib_flowrate(int pass, const CalibInfo &calib_info, wxString 
     filament_config.set_key_value("curr_bed_type", new ConfigOptionEnum<BedType>(calib_info.bed_type));
 
     for (auto _obj : model.objects) {
-        _obj->ensure_on_bed();
+        _obj->ensure_on_bed(false, true);
         _obj->config.set_key_value("wall_loops", new ConfigOptionInt(3));
         _obj->config.set_key_value("top_one_wall_type", new ConfigOptionEnum<TopOneWallType>(TopOneWallType::Topmost));
         _obj->config.set_key_value("top_area_threshold", new ConfigOptionPercent(100));

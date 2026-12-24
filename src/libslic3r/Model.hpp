@@ -472,7 +472,23 @@ public:
     Polygon       convex_hull_2d(const Transform3d &trafo_instance) const;
 
     void center_around_origin(bool include_modifiers = true);
-    void ensure_on_bed(bool allow_negative_z = false);
+    // Drops (or lifts) the object so that it rests on the bed. While floating_allowed(), objects that hang
+    // above the bed are left alone unless force_drop is set (new imports, "Shift objects to bed", lay on face).
+    void ensure_on_bed(bool allow_negative_z = false, bool force_drop = false);
+
+    // User preference "Let objects float". When off (the default), everything is pulled down to the bed.
+    static bool floating_allowed();
+    static void set_floating_allowed(bool allowed);
+    // Turns floating off for the lifetime of the object.
+    struct FloatingDisabler
+    {
+        FloatingDisabler() : m_was_allowed(floating_allowed()) { set_floating_allowed(false); }
+        ~FloatingDisabler() { set_floating_allowed(m_was_allowed); }
+        FloatingDisabler(const FloatingDisabler &) = delete;
+        FloatingDisabler &operator=(const FloatingDisabler &) = delete;
+    private:
+        bool m_was_allowed;
+    };
 
     void translate_instances(const Vec3d& vector);
     void translate_instance(size_t instance_idx, const Vec3d& vector);

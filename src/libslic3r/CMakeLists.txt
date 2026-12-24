@@ -83,6 +83,8 @@ set(lisbslic3r_sources
     CurveAnalyzer.hpp
     CutUtils.cpp
     CutUtils.hpp
+    Workshop.cpp
+    Workshop.hpp
     PaintReproject.cpp
     PaintReproject.hpp
     EdgeGrid.cpp

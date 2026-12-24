@@ -13,6 +13,7 @@
 #include "TriangleSelector.hpp"
 #include "AABBTreeIndirect.hpp"
 #include "PaintReproject.hpp"
+#include <atomic>
 #include <queue>
 
 #include "Format/AMF.hpp"
@@ -1893,8 +1894,16 @@ void ModelObject::center_around_origin(bool include_modifiers)
     this->origin_translation += shift;
 }
 
-void ModelObject::ensure_on_bed(bool allow_negative_z)
+static std::atomic<bool> s_floating_allowed { false };
+
+bool ModelObject::floating_allowed() { return s_floating_allowed; }
+void ModelObject::set_floating_allowed(bool allowed) { s_floating_allowed = allowed; }
+
+void ModelObject::ensure_on_bed(bool allow_negative_z, bool force_drop)
 {
+    if (!force_drop && floating_allowed() && get_min_z() > 0.)
+        return;
+
     double z_offset = 0.0;
 
     if (allow_negative_z) {

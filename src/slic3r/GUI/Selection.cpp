@@ -3341,7 +3341,7 @@ void Selection::ensure_on_bed()
     for (GLVolume* volume : *m_volumes) {
         std::pair<int, int> instance = std::make_pair(volume->object_idx(), volume->instance_idx());
         InstancesToZMap::iterator it = instances_min_z.find(instance);
-        if (it != instances_min_z.end())
+        if (it != instances_min_z.end() && !(it->second > 0. && ModelObject::floating_allowed()))
             volume->set_instance_offset(Z, volume->get_instance_offset(Z) - it->second);
     }
 }

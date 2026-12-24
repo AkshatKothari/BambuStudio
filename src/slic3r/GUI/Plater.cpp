@@ -13530,7 +13530,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                 return empty_result;
             }
 
-            model_object->ensure_on_bed(is_project_file);
+            model_object->ensure_on_bed(is_project_file, !is_project_file);
         }
 
         tolal_model_count += model_idx;
@@ -16052,7 +16052,7 @@ bool Plater::priv::replace_volume_with_stl(int object_idx, int volume_idx, const
 
         for (ModelObject* model_object : new_model.objects) {
             model_object->center_around_origin();
-            model_object->ensure_on_bed();
+            model_object->ensure_on_bed(false, true);
         }
     }
     catch (std::exception&) {
@@ -25916,7 +25916,7 @@ void Plater::calib_flowrate(int pass)
 
     // adjust parameters
     for (auto _obj : model().objects) {
-        _obj->ensure_on_bed();
+        _obj->ensure_on_bed(false, true);
         _obj->config.set_key_value("wall_loops", new ConfigOptionInt(3));
         _obj->config.set_key_value("top_one_wall_type", new ConfigOptionEnum<TopOneWallType>(TopOneWallType::Topmost));
         _obj->config.set_key_value("sparse_infill_density", new ConfigOptionPercent(35));
@@ -26988,6 +26988,11 @@ bool Plater::load_files(const wxArrayString& filenames)
 {
     const std::regex pattern_drop(".*[.](stp|step|stl|oltp|obj|amf|3mf|svg|gltf|glb|fbx)", std::regex::icase);
     const std::regex pattern_gcode_drop(".*[.](gcode|g)", std::regex::icase);
+
+    if (filenames.size() == 1 && boost::algorithm::iends_with(into_u8(filenames[0]), ".scad")) {
+        wxGetApp().open_openscad(into_path(filenames[0]));
+        return true;
+    }
 
     std::vector<fs::path> normal_paths;
     std::vector<fs::path> gcode_paths;

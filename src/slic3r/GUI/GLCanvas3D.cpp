@@ -3581,6 +3581,9 @@ void GLCanvas3D::delete_selected()
     m_selection.erase();
 }
 
+// An instance hanging above the bed stays where it is when the user lets objects float.
+static bool keep_floating(double min_z) { return min_z > 0. && ModelObject::floating_allowed(); }
+
 void GLCanvas3D::ensure_on_bed(unsigned int object_idx, bool allow_negative_z)
 {
     //BBS if asseble view canvas
@@ -3609,7 +3612,7 @@ void GLCanvas3D::ensure_on_bed(unsigned int object_idx, bool allow_negative_z)
     for (GLVolume* volume : m_volumes.volumes) {
         std::pair<int, int> instance = std::make_pair(volume->object_idx(), volume->instance_idx());
         InstancesToZMap::iterator it = instances_min_z.find(instance);
-        if (it != instances_min_z.end())
+        if (it != instances_min_z.end() && !keep_floating(it->second))
             volume->set_instance_offset(Z, volume->get_instance_offset(Z) - it->second);
     }
 }
@@ -6694,7 +6697,7 @@ void GLCanvas3D::do_move(const std::string &snapshot_type,bool force_volume_move
         // Sub-micron residuals come from the limited precision of the transforms stored in the 3mf.
         // Re-dropping for those would rewrite Z with an equivalent but different float value, which
         // is enough to flip float32 slicing decisions on faces that sit on a slicing plane.
-        if ((current_printer_technology() == ptSLA || shift_z > SINKING_Z_THRESHOLD) && std::abs(shift_z) > EPSILON) {
+        if ((current_printer_technology() == ptSLA || shift_z > SINKING_Z_THRESHOLD) && std::abs(shift_z) > EPSILON && !keep_floating(shift_z)) {
             const Vec3d shift(0.0, 0.0, -shift_z);
             m_selection.translate(i.first, i.second, shift);
             m->translate_instance(i.second, shift);
@@ -6813,7 +6816,7 @@ void GLCanvas3D::do_rotate(const std::string& snapshot_type)
             // BBS: don't call translate if the z is zero
             const double shift_z = m->get_instance_min_z(i.second);
             // leave sinking instances as sinking
-            if ((min_zs.find({i.first, i.second})->second >= SINKING_Z_THRESHOLD || shift_z > SINKING_Z_THRESHOLD) && (shift_z != 0.0f)) {
+            if ((min_zs.find({i.first, i.second})->second >= SINKING_Z_THRESHOLD || shift_z > SINKING_Z_THRESHOLD) && (shift_z != 0.0f) && !keep_floating(shift_z)) {
                 const Vec3d shift(0.0, 0.0, -shift_z);
                 m_selection.translate(i.first, i.second, shift);
                 m->translate_instance(i.second, shift);
@@ -6902,7 +6905,7 @@ void GLCanvas3D::do_scale(const std::string& snapshot_type)
         // leave sinking instances as sinking
         const auto min_z_it = min_zs.find({ i.first, i.second });
         const bool was_on_bed = (min_z_it != min_zs.end()) && (min_z_it->second >= SINKING_Z_THRESHOLD);
-        if ((was_on_bed || shift_z > SINKING_Z_THRESHOLD) && (shift_z != 0.0f)) {
+        if ((was_on_bed || shift_z > SINKING_Z_THRESHOLD) && (shift_z != 0.0f) && !keep_floating(shift_z)) {
             Vec3d shift(0.0, 0.0, -shift_z);
             m_selection.translate(i.first, i.second, shift);
             m->translate_instance(i.second, shift);
@@ -6929,6 +6932,8 @@ void GLCanvas3D::do_flatten(const Vec3d& normal, const std::string& snapshot_typ
     if (!snapshot_type.empty())
         wxGetApp().plater()->take_snapshot(snapshot_type);
 
+    // Laying a face on the bed has to end on the bed, even if objects may float.
+    ModelObject::FloatingDisabler on_the_bed;
     m_selection.flattening_rotate(normal);
     do_rotate(""); // avoid taking another snapshot
 }
@@ -7008,7 +7013,7 @@ void GLCanvas3D::do_mirror(const std::string& snapshot_type)
         //BBS: don't call translate if the z is zero
         double shift_z = m->get_instance_min_z(i.second);
         // leave sinking instances as sinking
-        if ((min_zs.empty() || min_zs.find({ i.first, i.second })->second >= SINKING_Z_THRESHOLD || shift_z > SINKING_Z_THRESHOLD)&&(shift_z != 0.0f)) {
+        if ((min_zs.empty() || min_zs.find({ i.first, i.second })->second >= SINKING_Z_THRESHOLD || shift_z > SINKING_Z_THRESHOLD)&&(shift_z != 0.0f) && !keep_floating(shift_z)) {
             Vec3d shift(0.0, 0.0, -shift_z);
             m_selection.translate(i.first, i.second, shift);
             m->translate_instance(i.second, shift);

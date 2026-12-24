@@ -1,0 +1,87 @@
+name: Build my Mac app
+
+# Run by hand: Actions tab -> "Build my Mac app" -> Run workflow.
+# The finished app is at the bottom of the run's page, under Artifacts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mac:
+        description: 'Which Mac is it for?'
+        type: choice
+        default: 'Apple Silicon (M1 or newer)'
+        options:
+          - 'Apple Silicon (M1 or newer)'
+          - 'Intel'
+
+concurrency:
+  group: custom-mac-${{ inputs.mac }}
+  cancel-in-progress: true
+
+env:
+  ARCH: ${{ inputs.mac == 'Intel' && 'x86_64' || 'arm64' }}
+
+jobs:
+  # Two jobs, because each may take hours and GitHub stops a job after six.
+  libraries:
+    name: Build libraries
+    runs-on: ${{ inputs.mac == 'Intel' && 'macos-15-intel' || 'macos-15' }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Look for libraries from an earlier run
+        id: cache
+        uses: actions/cache@v5
+        with:
+          path: deps/build/${{ env.ARCH }}/BambuStudio_deps
+          key: custom-mac-deps-${{ inputs.mac }}-${{ hashFiles('deps/**') }}
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          brew install automake texinfo nasm yasm x264
+          brew uninstall --ignore-dependencies zstd || true
+          brew unlink cmake || true
+          brew tap-new $USER/old-cmake
+          brew extract --version=3.31.0 cmake $USER/old-cmake
+          brew install $USER/old-cmake/cmake@3.31.0
+          brew link --overwrite cmake@3.31.0
+          ./BuildMac.sh -d -x -a "$ARCH" -t 10.15 -1
+          brew install zstd || true
+
+  app:
+    name: Build app
+    needs: libraries
+    runs-on: ${{ inputs.mac == 'Intel' && 'macos-15-intel' || 'macos-15' }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/cache/restore@v5
+        with:
+          path: deps/build/${{ env.ARCH }}/BambuStudio_deps
+          key: custom-mac-deps-${{ inputs.mac }}-${{ hashFiles('deps/**') }}
+          fail-on-cache-miss: true
+
+      - name: Build
+        run: |
+          brew install automake texinfo
+          brew unlink cmake || true
+          brew tap-new $USER/old-cmake
+          brew extract --version=3.31.0 cmake $USER/old-cmake
+          brew install $USER/old-cmake/cmake@3.31.0
+          brew link --overwrite cmake@3.31.0
+          ./BuildMac.sh -s -x -a "$ARCH" -t 10.15 -1
+
+      - name: Pack
+        run: |
+          mkdir out
+          # Another name, so that it can sit next to the official app.
+          cp -R "build/$ARCH/BambuStudio/BambuStudio.app" "out/BambuStudio Workshop.app"
+          codesign --force --deep --sign - "out/BambuStudio Workshop.app"
+          ln -s /Applications out/Applications
+          hdiutil create -volname "BambuStudio Workshop" -srcfolder out -ov -format UDZO BambuStudio_Workshop.dmg
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: BambuStudio_Workshop_${{ env.ARCH }}
+          path: BambuStudio_Workshop.dmg

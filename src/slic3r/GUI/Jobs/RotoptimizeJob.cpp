@@ -107,7 +107,7 @@ void RotoptimizeJob::finalize()
 
         // Correct the z offset of the object which was corrupted be
         // the rotation
-        o->ensure_on_bed();
+        o->ensure_on_bed(false, true);
 
 //        m_plater->find_new_position(o->instances);
     }

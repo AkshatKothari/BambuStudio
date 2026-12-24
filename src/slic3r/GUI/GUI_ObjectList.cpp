@@ -1783,7 +1783,7 @@ void ObjectList::list_manipulation(const wxPoint& mouse_pos, bool evt_context_me
             Plater::TakeSnapshot(plater, "Shift objects to bed");
             int obj_idx, vol_idx;
             get_selected_item_indexes(obj_idx, vol_idx, item);
-            (*m_objects)[obj_idx]->ensure_on_bed();
+            (*m_objects)[obj_idx]->ensure_on_bed(false, true);
             cnv->reload_scene(true, true);
             update_info_items(obj_idx);
             notify_instance_updated(obj_idx);
@@ -2857,7 +2857,7 @@ void GUI::ObjectList::add_new_model_object_from_old_object() {
     new_object->instances[0]->set_transformation(mo->instances[0]->get_transformation());
     // BBS: backup
     Slic3r::save_object_mesh(*new_object);
-    new_object->ensure_on_bed();
+    new_object->ensure_on_bed(false, true);
     // BBS init assmeble transformation
     new_object->get_model()->set_assembly_pos(new_object);
     wxGetApp().plater()->ensure_model_object_volume_assemble_initialized(new_object);
@@ -2944,7 +2944,7 @@ void ObjectList::load_mesh_object(const TriangleMesh &mesh, const wxString &name
 
     new_object->instances[0]->set_offset(center ? to_3d(Vec2d(empty_cell(0), empty_cell(1)), -new_object->origin_translation.z()) : bb.center());
 
-    new_object->ensure_on_bed();
+    new_object->ensure_on_bed(false, true);
 
     //BBS init assmeble transformation
     new_object->get_model()->set_assembly_pos(new_object);
@@ -3161,7 +3161,7 @@ void ObjectList::load_svg_color_regions(const std::string &svg_path)
     // leaving it at the origin would put most of it off the front left corner.
     const BoundingBoxf3 plate = wxGetApp().plater()->get_partplate_list().get_curr_plate()->get_build_volume();
     new_object->instances[0]->set_offset(Vec3d(plate.center().x(), plate.center().y(), 0.));
-    new_object->ensure_on_bed();
+    new_object->ensure_on_bed(false, true);
     new_object->get_model()->set_assembly_pos(new_object);
     wxGetApp().plater()->ensure_model_object_volume_assemble_initialized(new_object);
 
@@ -3835,7 +3835,7 @@ void ObjectList::merge(bool to_multipart_object)
         }
 
         //BBS: ensure on bed, and no need to center around origin
-        new_object->ensure_on_bed();
+        new_object->ensure_on_bed(false, true);
         new_object->center_around_origin();
         new_object->translate_instances(-new_object->origin_translation);
         new_object->origin_translation = Vec3d::Zero();

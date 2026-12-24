@@ -65,3 +65,12 @@ add_executable(libslic3r_meshboolean_tests cut_mesh_catch_main.cpp test_meshbool
 target_link_libraries(libslic3r_meshboolean_tests PRIVATE test_common libslic3r)
 set_property(TARGET libslic3r_meshboolean_tests PROPERTY FOLDER "tests")
 add_test(NAME libslic3r_meshboolean_tests COMMAND libslic3r_meshboolean_tests "[MeshBoolean]" ${CATCH_EXTRA_ARGS})
+
+# Narrow target: the Workshop tool (draw cut, color cut, acid, floating objects).
+add_executable(libslic3r_workshop_tests test_workshop.cpp)
+target_include_directories(libslic3r_workshop_tests PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+target_link_libraries(libslic3r_workshop_tests PRIVATE test_common libslic3r)
+set_property(TARGET libslic3r_workshop_tests PROPERTY FOLDER "tests")
+if (MSVC)
+    target_link_options(libslic3r_workshop_tests PRIVATE /FORCE:UNRESOLVED)
+endif()

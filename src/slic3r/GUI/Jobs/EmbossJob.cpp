@@ -508,7 +508,7 @@ void CreateObjectJob::finalize(bool canceled, std::exception_ptr &eptr)
         // set transformation
         Slic3r::Geometry::Transformation tr(m_transformation);
         new_object->instances.front()->set_transformation(tr);
-        new_object->ensure_on_bed();
+        new_object->ensure_on_bed(false, true);
 
         // Actualize right panel and set inside of selection
         app.obj_list()->paste_objects_into_list({model.objects.size() - 1});
@@ -2280,7 +2280,7 @@ void CreateObjectTextJob::finalize(bool canceled, std::exception_ptr &eptr) {
         Slic3r::Geometry::Transformation tr;
         tr.set_offset(center);
         new_object->instances.front()->set_transformation(tr);
-        new_object->ensure_on_bed();
+        new_object->ensure_on_bed(false, true);
 
         Slic3r::save_object_mesh(*new_object);
         new_object->get_model()->set_assembly_pos(new_object);

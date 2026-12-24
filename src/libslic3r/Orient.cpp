@@ -724,7 +724,7 @@ void orient(ModelObject* obj)
     Geometry::rotation_from_two_vectors(orientation, { 0,0,1 }, axis, angle);
 
     obj->rotate(angle, axis);
-    obj->ensure_on_bed();
+    obj->ensure_on_bed(false, true);
 }
 
 void orient(ModelInstance* instance)

@@ -52,7 +52,7 @@ public:
         om.mesh = obj->mesh(); // don't know the difference to obj->raw_mesh(). Both seem OK
         om.setter = [obj, plater](const OrientMesh& p) {
             obj->rotate(p.angle, p.axis);
-            obj->ensure_on_bed();
+            obj->ensure_on_bed(false, true);
         };
         return om;
     }

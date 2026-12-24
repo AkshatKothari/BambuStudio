@@ -3552,6 +3552,13 @@ void MainFrame::init_menubar_as_editor()
             evt.Skip();
         }, deselect_item->GetId());
 #endif
+        editMenu->AppendSeparator();
+        append_menu_check_item(editMenu, wxID_ANY, _L("Let objects float"), _L("Objects above the bed stay where they are and are not pulled down to it"),
+            [](wxCommandEvent&) { wxGetApp().set_objects_may_float(!ModelObject::floating_allowed()); }, this,
+            [this]() { return m_tabpanel != nullptr && m_tabpanel->GetSelection() == TabPosition::tp3DEditor; }, []() { return ModelObject::floating_allowed(); }, this);
+        append_menu_item(editMenu, wxID_ANY, _L("OpenSCAD") + dots, _L("Make or change a model with OpenSCAD code"),
+            [](wxCommandEvent&) { wxGetApp().open_openscad(); }, "", nullptr,
+            [this]() { return m_tabpanel != nullptr && m_tabpanel->GetSelection() == TabPosition::tp3DEditor; }, this);
         //editMenu->AppendSeparator();
         //append_menu_check_item(editMenu, wxID_ANY, _L("Show Model Mesh(TODO)"),
         //    _L("Display triangles of models"), [this](wxCommandEvent& evt) {

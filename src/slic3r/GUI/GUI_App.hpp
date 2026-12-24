@@ -269,6 +269,7 @@ enum class MonitorCtrlId {
 
 enum class UepFamilyGate : int { Free = 0, ForceOn = 1, ForceOff = 2 };
 
+class OpenScadDialog;
 class GUI_App : public wxApp
 {
 public:
@@ -450,6 +451,13 @@ public:
     // painting is transferred by best-effort approximation and may be imperfect.
     // Returns true if the user chooses to continue.
     bool confirm_mesh_paint_warning();
+    // "Let objects float": objects above the bed are not pulled down any more. Remembered between sessions.
+    void set_objects_may_float(bool may_float);
+    // Shows the OpenSCAD window, with the given file in it unless the path is empty.
+    void open_openscad(const boost::filesystem::path &file = {});
+private:
+    OpenScadDialog *m_openscad_dialog { nullptr }; // owned by the main frame
+public:
     EAppMode get_app_mode() const { return m_app_mode; }
     Slic3r::DeviceManager* getDeviceManager() { return m_device_manager; }
     bool                   is_blocking_printing(MachineObject *obj_ = nullptr);

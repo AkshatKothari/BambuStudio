@@ -86,6 +86,7 @@
 #include "3DScene.hpp"
 #include "MainFrame.hpp"
 #include "slic3r/GUI/Widgets/WebView.hpp"
+#include "OpenScadDialog.hpp"
 #include "Plater.hpp"
 #include "GLCanvas3D.hpp"
 #include "EncodedFilament.hpp"
@@ -1656,6 +1657,8 @@ GUI_App::GUI_App()
 	//app config initializes early becasuse it is used in instance checking in BambuStudio.cpp
     this->init_app_config();
     }
+    if (app_config != nullptr)
+        ModelObject::set_floating_allowed(app_config->get_bool("allow_floating_objects"));
     this->init_download_path();
 
 #if defined(__WXOSX__)
@@ -2752,6 +2755,30 @@ static LogEncOptions s_get_log_enc_opts()
 
     return enc_options;
 };
+
+void GUI_App::set_objects_may_float(bool may_float)
+{
+    ModelObject::set_floating_allowed(may_float);
+    app_config->set_bool("allow_floating_objects", may_float);
+    app_config->save();
+}
+
+void GUI_App::open_openscad(const boost::filesystem::path &file)
+{
+    if (m_openscad_dialog == nullptr) {
+        m_openscad_dialog = new OpenScadDialog(mainframe);
+        // A new main frame (language change) takes the old window down with it.
+        m_openscad_dialog->Bind(wxEVT_DESTROY, [this](wxWindowDestroyEvent &evt) {
+            if (evt.GetEventObject() == m_openscad_dialog)
+                m_openscad_dialog = nullptr;
+            evt.Skip();
+        });
+    }
+    if (!file.empty())
+        m_openscad_dialog->open_file(file);
+    m_openscad_dialog->Show();
+    m_openscad_dialog->Raise();
+}
 
 bool GUI_App::confirm_mesh_paint_warning()
 {

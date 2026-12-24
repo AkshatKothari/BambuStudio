@@ -24,6 +24,7 @@
 #include "slic3r/GUI/Gizmos/GLGizmoSeam.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoMmuSegmentation.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoFuzzySkin.hpp"
+#include "slic3r/GUI/Gizmos/GLGizmoWorkshop.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoSimplify.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoText.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoSVG.hpp"
@@ -119,6 +120,7 @@ bool GLGizmosManager::init()
     m_gizmos.emplace_back(new GLGizmoFuzzySkin(m_parent, EType::FuzzySkin));
     m_gizmos.emplace_back(new GLGizmoMeasure(m_parent, EType::Measure));
     m_gizmos.emplace_back(new GLGizmoSimplify(m_parent, EType::Simplify));
+    m_gizmos.emplace_back(new GLGizmoWorkshop(m_parent, EType::Workshop));
 
     //m_gizmos.emplace_back(new GLGizmoSlaSupports(m_parent, sprite_id++));
     //m_gizmos.emplace_back(new GLGizmoFaceDetector(m_parent, sprite_id++));
@@ -602,6 +604,7 @@ bool GLGizmosManager::is_gizmo_click_empty_not_exit()
        get_current_type() == GLGizmosManager::EType::MeshBoolean ||
        is_paint_gizmo() ||
        get_current_type() == GLGizmosManager::EType::Measure ||
+       get_current_type() == GLGizmosManager::EType::Workshop ||
        get_current_type() == GLGizmosManager::EType::Assembly) {
         return true;
     }
@@ -1013,7 +1016,7 @@ bool GLGizmosManager::on_mouse(wxMouseEvent& evt)
 
     if (evt.LeftDown() && (!control_down || grabber_contains_mouse())) {
         if ((m_current == SlaSupports || m_current == Hollow || m_current == Svg || is_paint_gizmo() || m_current == Text || m_current == Cut || m_current == MeshBoolean ||
-            m_current == BrimEars)
+            m_current == BrimEars || m_current == Workshop)
             && gizmo_event(SLAGizmoEventType::LeftDown, mouse_pos, evt.ShiftDown(), evt.AltDown()))
             // the gizmo got the event and took some action, there is no need to do anything more
             processed = true;
@@ -1053,7 +1056,7 @@ bool GLGizmosManager::on_mouse(wxMouseEvent& evt)
     else if (evt.Dragging() && m_parent.get_move_volume_id() != -1 && (m_current == SlaSupports || m_current == Hollow || is_paint_gizmo() || m_current == BrimEars))
         // don't allow dragging objects with the Sla gizmo on
         processed = true;
-    else if (evt.Dragging() && !control_down && (m_current == SlaSupports || m_current == Hollow || is_paint_gizmo() || m_current == Cut || m_current == BrimEars)
+    else if (evt.Dragging() && !control_down && (m_current == SlaSupports || m_current == Hollow || is_paint_gizmo() || m_current == Cut || m_current == BrimEars || m_current == Workshop)
         && gizmo_event(SLAGizmoEventType::Dragging, mouse_pos, evt.ShiftDown(), evt.AltDown())) {
         // the gizmo got the event and took some action, no need to do anything more here
         m_parent.set_as_dirty();
@@ -1067,7 +1070,7 @@ bool GLGizmosManager::on_mouse(wxMouseEvent& evt)
             gizmo_event(SLAGizmoEventType::RightUp, mouse_pos, evt.ShiftDown(), evt.AltDown(), true);
     }
     else if (evt.LeftUp()
-        && (m_current == SlaSupports || m_current == Hollow || is_paint_gizmo() || m_current == Cut || m_current == BrimEars)
+        && (m_current == SlaSupports || m_current == Hollow || is_paint_gizmo() || m_current == Cut || m_current == BrimEars || m_current == Workshop)
         && gizmo_event(SLAGizmoEventType::LeftUp, mouse_pos, evt.ShiftDown(), evt.AltDown(), control_down)
         && !m_parent.is_mouse_dragging()) {
         // in case SLA/FDM gizmo is selected, we just pass the LeftUp event and stop processing - neither
@@ -1172,7 +1175,7 @@ bool GLGizmosManager::on_char(wxKeyEvent& evt)
         case WXK_BACK:
 #endif
         case WXK_DELETE: {
-            if ((m_current == Cut || m_current == Measure || m_current == Assembly || m_current == BrimEars) && gizmo_event(SLAGizmoEventType::Delete))
+            if ((m_current == Cut || m_current == Measure || m_current == Assembly || m_current == BrimEars || m_current == Workshop) && gizmo_event(SLAGizmoEventType::Delete))
                 processed = true;
             break;
         }
@@ -1535,6 +1538,8 @@ std::string GLGizmosManager::convert_gizmo_type_to_string(Slic3r::GUI::GLGizmosM
         return "Simplify";
     case Slic3r::GUI::GLGizmosManager::EType::BrimEars:
         return "BrimEars";
+    case Slic3r::GUI::GLGizmosManager::EType::Workshop:
+        return "Workshop";
     case Slic3r::GUI::GLGizmosManager::EType::SlaSupports:
         return "SlaSupports";
     case Slic3r::GUI::GLGizmosManager::EType::Hollow:

@@ -85,6 +85,7 @@ public:
         FuzzySkin,
         Measure,
         Simplify,
+        Workshop,
         SlaSupports,
         // BBS
         //FaceRecognition,

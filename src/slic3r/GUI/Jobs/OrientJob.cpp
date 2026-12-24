@@ -256,7 +256,7 @@ orientation::OrientMesh OrientJob::get_orient_mesh(ModelInstance* instance)
     om.setter = [instance](const OrientMesh& p) {
         instance->rotate(p.rotation_matrix);
         instance->rotate(p.rotation_matrix_vertical);
-        instance->get_object()->ensure_on_bed();
+        instance->get_object()->ensure_on_bed(false, true);
     };
     return om;
 }
