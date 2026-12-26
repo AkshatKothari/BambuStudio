@@ -89,7 +89,8 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: deps/build/${{ env.ARCH }}/BambuStudio_deps
-          key: custom-mac-deps-${{ matrix.host }}-${{ hashFiles('deps/**') }}
+          # Not hashFiles() again: deps/ is full of build output by now.
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
       - name: Build app
         run: |
