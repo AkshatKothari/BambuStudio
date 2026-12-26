@@ -7,7 +7,7 @@ else()
 endif()
 
 set(_blosc_extra_args)
-if (DEP_PLATFORM STREQUAL "ARM64")
+if (DEP_PLATFORM STREQUAL "ARM64" OR (APPLE AND CMAKE_OSX_ARCHITECTURES STREQUAL "arm64"))
     list(APPEND _blosc_extra_args
         -DDEACTIVATE_AVX2=ON
         -DDEACTIVATE_SSE2=ON

@@ -76,11 +76,13 @@ jobs:
       - name: Build libraries
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
+          # Has to be set before configuring too: FFmpeg's recipe runs an unlimited number of jobs without it.
+          export CMAKE_BUILD_PARALLEL_LEVEL=$(sysctl -n hw.ncpu)
           mkdir -p "deps/build/$ARCH/BambuStudio_deps"
           cd "deps/build/$ARCH"
           cmake ../.. -G Ninja -DDESTDIR="$PWD/BambuStudio_deps" -DOPENSSL_ARCH="darwin64-$ARCH-cc" \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES:STRING="$ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
-          CMAKE_BUILD_PARALLEL_LEVEL=$(sysctl -n hw.ncpu) cmake --build . --parallel 1 --target deps
+          cmake --build . --parallel 1 --target deps
 
       - name: Keep the libraries for next time
         if: steps.cache.outputs.cache-hit != 'true'
