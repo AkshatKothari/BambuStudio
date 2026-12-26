@@ -1,9 +1,12 @@
 name: Build my Mac app
 
-# Run by hand: Actions tab -> "Build my Mac app" -> Run workflow.
+# Runs on every change to the custom-features branch (Apple Silicon), or by hand: Actions tab -> "Build my Mac app" -> Run workflow.
 # The finished app is at the bottom of the run's page, under Artifacts.
 
 on:
+  push:
+    branches: [custom-features]
+    paths-ignore: ['**.md', 'tests/**']
   workflow_dispatch:
     inputs:
       mac:
