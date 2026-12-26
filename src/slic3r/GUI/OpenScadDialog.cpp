@@ -72,6 +72,16 @@ std::string find_openscad()
     const std::string configured = wxGetApp().app_config->get("openscad_path");
     if (!configured.empty() && fs::is_regular_file(configured, ec))
         return configured;
+    // The copy that ships inside the app comes first: it is known to work with it.
+#if defined(__APPLE__)
+    const fs::path bundled = fs::path(resources_dir()) / "OpenSCAD.app/Contents/MacOS/OpenSCAD";
+#elif defined(_WIN32)
+    const fs::path bundled = fs::path(resources_dir()) / "openscad/openscad.com";
+#else
+    const fs::path bundled = fs::path(resources_dir()) / "openscad/openscad";
+#endif
+    if (fs::is_regular_file(bundled, ec))
+        return bundled.string();
     std::vector<fs::path> places;
 #if defined(__APPLE__)
     places = { "/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD", "/opt/homebrew/bin/openscad", "/usr/local/bin/openscad" };

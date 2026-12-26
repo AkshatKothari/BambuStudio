@@ -1,90 +1,121 @@
 name: Build my Mac app
 
-# Runs on every change to the custom-features branch (Apple Silicon), or by hand: Actions tab -> "Build my Mac app" -> Run workflow.
-# The finished app is at the bottom of the run's page, under Artifacts.
+# Runs on every change to the custom-features branch, or by hand: Actions tab -> "Build my Mac app" -> Run workflow.
+# The finished app (Apple Silicon, OpenSCAD included) is at the bottom of the run's page, under Artifacts.
 
 on:
   push:
     branches: [custom-features]
     paths-ignore: ['**.md', 'tests/**']
   workflow_dispatch:
-    inputs:
-      mac:
-        description: 'Which Mac is it for?'
-        type: choice
-        default: 'Apple Silicon (M1 or newer)'
-        options:
-          - 'Apple Silicon (M1 or newer)'
-          - 'Intel'
+
+permissions:
+  contents: read
 
 concurrency:
-  group: custom-mac-${{ inputs.mac }}
+  group: custom-mac
   cancel-in-progress: true
 
 env:
-  ARCH: ${{ inputs.mac == 'Intel' && 'x86_64' || 'arm64' }}
+  ARCH: arm64
+  OPENSCAD_VERSION: 2026.11-RC1
+  OPENSCAD_URL: https://files.openscad.org/rc/OpenSCAD-2026.11-RC1.dmg
 
 jobs:
-  # Two jobs, because each may take hours and GitHub stops a job after six.
-  libraries:
-    name: Build libraries
-    runs-on: ${{ inputs.mac == 'Intel' && 'macos-15-intel' || 'macos-15' }}
+  app:
+    name: Build on ${{ matrix.host }}
+    # Both make the same Apple Silicon app. GitHub often has no Apple Silicon machine free, the Intel ones cross-compile.
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.host }}
     steps:
       - uses: actions/checkout@v6
+
+      # First, so that a dead link shows at once and not after hours of compiling.
+      - name: Get OpenSCAD
+        run: |
+          mkdir -p "$RUNNER_TEMP/scad"
+          cd "$RUNNER_TEMP/scad"
+          curl -fL --retry 5 -o OpenSCAD.dmg "$OPENSCAD_URL"
+          want=$(curl -fL --retry 5 "$OPENSCAD_URL.sha256" | grep -oiE '[0-9a-f]{64}' | head -1)
+          have=$(shasum -a 256 OpenSCAD.dmg | cut -d' ' -f1)
+          echo "expected $want, got $have"
+          [ -n "$want" ] && [ "$(echo "$want" | tr A-F a-f)" = "$have" ]
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mnt" OpenSCAD.dmg
+          app=$(find mnt -maxdepth 1 -name '*.app' | head -1)
+          ditto "$app" OpenSCAD.app
+          hdiutil detach mnt
+          lipo -archs OpenSCAD.app/Contents/MacOS/OpenSCAD | grep -qw arm64
+          codesign --verify --deep OpenSCAD.app && echo "signature ok" || echo "::warning::OpenSCAD has no valid signature"
+
+      - name: Tools
+        run: |
+          brew install automake texinfo nasm yasm || true
+          brew uninstall --ignore-dependencies zstd || true
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install cmake==3.31.6 ninja
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
 
       - name: Look for libraries from an earlier run
         id: cache
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: deps/build/${{ env.ARCH }}/BambuStudio_deps
-          key: custom-mac-deps-${{ inputs.mac }}-${{ hashFiles('deps/**') }}
+          key: custom-mac-deps-${{ matrix.host }}-${{ hashFiles('deps/**') }}
 
-      - name: Build
+      # Same settings as BuildMac.sh -d. One library at a time, each with every core.
+      - name: Build libraries
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          brew install automake texinfo nasm yasm x264
-          brew uninstall --ignore-dependencies zstd || true
-          brew unlink cmake || true
-          brew tap-new $USER/old-cmake
-          brew extract --version=3.31.0 cmake $USER/old-cmake
-          brew install $USER/old-cmake/cmake@3.31.0
-          brew link --overwrite cmake@3.31.0
-          ./BuildMac.sh -d -x -a "$ARCH" -t 10.15 -1
-          brew install zstd || true
+          mkdir -p "deps/build/$ARCH/BambuStudio_deps"
+          cd "deps/build/$ARCH"
+          cmake ../.. -G Ninja -DDESTDIR="$PWD/BambuStudio_deps" -DOPENSSL_ARCH="darwin64-$ARCH-cc" \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES:STRING="$ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+          CMAKE_BUILD_PARALLEL_LEVEL=$(sysctl -n hw.ncpu) cmake --build . --parallel 1 --target deps
 
-  app:
-    name: Build app
-    needs: libraries
-    runs-on: ${{ inputs.mac == 'Intel' && 'macos-15-intel' || 'macos-15' }}
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/cache/restore@v5
+      - name: Keep the libraries for next time
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
         with:
           path: deps/build/${{ env.ARCH }}/BambuStudio_deps
-          key: custom-mac-deps-${{ inputs.mac }}-${{ hashFiles('deps/**') }}
-          fail-on-cache-miss: true
+          key: custom-mac-deps-${{ matrix.host }}-${{ hashFiles('deps/**') }}
 
-      - name: Build
+      - name: Build app
         run: |
-          brew install automake texinfo
-          brew unlink cmake || true
-          brew tap-new $USER/old-cmake
-          brew extract --version=3.31.0 cmake $USER/old-cmake
-          brew install $USER/old-cmake/cmake@3.31.0
-          brew link --overwrite cmake@3.31.0
-          ./BuildMac.sh -s -x -a "$ARCH" -t 10.15 -1
+          export CMAKE_BUILD_PARALLEL_LEVEL=$(sysctl -n hw.ncpu)
+          ./BuildMac.sh -s -x -a "$ARCH" -t 10.15
 
       - name: Pack
         run: |
           mkdir out
           # Another name, so that it can sit next to the official app.
-          cp -R "build/$ARCH/BambuStudio/BambuStudio.app" "out/BambuStudio Workshop.app"
-          codesign --force --deep --sign - "out/BambuStudio Workshop.app"
+          APP="out/BambuStudio Workshop.app"
+          ditto "build/$ARCH/BambuStudio/BambuStudio.app" "$APP"
+          codesign --force --deep --sign - "$APP"
+          # OpenSCAD is a separate program that ours starts. It keeps its own signature.
+          ditto "$RUNNER_TEMP/scad/OpenSCAD.app" "$APP/Contents/Resources/OpenSCAD.app"
+          cat > "$APP/Contents/Resources/OpenSCAD-LICENSE.txt" <<EOF
+          This app comes with an unmodified copy of OpenSCAD $OPENSCAD_VERSION, a separate program.
+          OpenSCAD is free software under the GNU General Public License, version 2 or later.
+          Source code: https://files.openscad.org/rc/openscad-$OPENSCAD_VERSION.src.tar.gz
+          Website: https://openscad.org
+          EOF
+          codesign --force --sign - "$APP"
+          codesign --verify "$APP"
+          lipo -archs "$APP/Contents/MacOS/BambuStudio"
           ln -s /Applications out/Applications
           hdiutil create -volname "BambuStudio Workshop" -srcfolder out -ov -format UDZO BambuStudio_Workshop.dmg
 
+      - name: Try the packed OpenSCAD
+        if: matrix.host == 'macos-15'
+        run: |
+          echo 'difference() { cube(10); cylinder(d=4, h=30, center=true); }' > "$RUNNER_TEMP/t.scad"
+          "out/BambuStudio Workshop.app/Contents/Resources/OpenSCAD.app/Contents/MacOS/OpenSCAD" -o "$RUNNER_TEMP/t.stl" "$RUNNER_TEMP/t.scad"
+          test -s "$RUNNER_TEMP/t.stl"
+
       - uses: actions/upload-artifact@v6
         with:
-          name: BambuStudio_Workshop_${{ env.ARCH }}
+          name: BambuStudio_Workshop_from_${{ matrix.host }}
           path: BambuStudio_Workshop.dmg

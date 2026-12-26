@@ -53,7 +53,8 @@ private:
     std::shared_ptr<Job>    m_job;
 };
 
-// Full path of the OpenSCAD program, or an empty string if it is not installed in one of the usual places.
+// Full path of the OpenSCAD program: the one chosen by the user, the one inside the app, or an installed one.
+// Empty if there is none.
 std::string find_openscad();
 
 } // namespace GUI
