@@ -39,7 +39,7 @@ static indexed_triangle_set plate_with_hole(double half, double r, double h, int
 {
     indexed_triangle_set its;
     for (int i = 0; i < n; ++i) {
-        const double a = 2. * M_PI * (i + 0.5) / n, c = std::cos(a), s = std::sin(a);
+        const double a = 2. * M_PI * i / n, c = std::cos(a), s = std::sin(a);
         const double k = half / std::max(std::abs(c), std::abs(s));
         for (double z : { 0., h }) {
             its.vertices.emplace_back(float(r * c), float(r * s), float(z));

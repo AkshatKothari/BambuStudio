@@ -1658,7 +1658,8 @@ GUI_App::GUI_App()
     this->init_app_config();
     }
     if (app_config != nullptr)
-        ModelObject::set_floating_allowed(app_config->get_bool("allow_floating_objects"));
+        // On unless switched off: cut pieces stay exactly where they were.
+        ModelObject::set_floating_allowed(app_config->get("allow_floating_objects").empty() || app_config->get_bool("allow_floating_objects"));
     this->init_download_path();
 
 #if defined(__WXOSX__)
