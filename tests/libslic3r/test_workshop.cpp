@@ -188,6 +188,24 @@ TEST_CASE("Acid on every surface", "[Workshop]")
     }
 }
 
+TEST_CASE("Acid after a cut stays exact", "[Workshop]")
+{
+    Workshop::Stroke c, l;
+    c.closed = true;
+    for (int i = 0; i < 128; ++i)
+        c.points.emplace_back(1. + 5. * std::cos(2. * M_PI * i / 128.), 5. * std::sin(2. * M_PI * i / 128.));
+    l.points          = { { -9., -3. }, { -7., 3. } };
+    const auto pieces = Workshop::cut_with_cutters(box(40, 40, 20), Workshop::make_stroke_cutters({ c, l }, view(20.), from_above()), false);
+    REQUIRE(pieces.size() == 3);
+    for (const auto &piece : pieces) {
+        const auto r = Workshop::erode_all(piece, 0.15);
+        INFO("facets " << piece.indices.size());
+        CHECK_FALSE(r.approximated);
+        CHECK(its_num_open_edges(r.mesh) == 0);
+    }
+    CHECK(its_volume(Workshop::erode_all(pieces[0], 0.15).mesh) == Approx(M_PI * 4.85 * 4.85 * 19.7).epsilon(2e-3));
+}
+
 TEST_CASE("Acid on picked faces", "[Workshop]")
 {
     SECTION("top of a box, straight and tilted") {

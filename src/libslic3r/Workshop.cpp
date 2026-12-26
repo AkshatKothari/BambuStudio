@@ -8,6 +8,7 @@
 #include "PaintReproject.hpp"
 #include "QuadricEdgeCollapse.hpp"
 #include "Tesselate.hpp"
+#include "Triangulation.hpp"
 
 #include <openvdb/tools/Composite.h>
 
@@ -129,7 +130,10 @@ std::vector<indexed_triangle_set> make_stroke_cutters(const std::vector<Stroke> 
             continue;
         const bool closed = stroke.closed && pts.size() >= 3;
         if (closed) {
+            // Overlap the ends by half a segment: a seam right on a corner leaves a tiny notch there.
+            const Vec2d seam = 0.5 * (pts[0] + pts[1]);
             pts.push_back(pts.front());
+            pts.push_back(seam);
         } else {
             // Direction at an end is taken over a short stretch, so that a shaky last pixel does not matter.
             auto run_on = [reach](const std::vector<Vec2d> &v, bool front) {
@@ -169,6 +173,11 @@ std::vector<indexed_triangle_set> make_stroke_cutters(const std::vector<Stroke> 
     regions.erase(std::remove_if(regions.begin(), regions.end(), [](const ExPolygon &e) { return e.area() < 0.01 * SCALE * SCALE; }), regions.end());
     if (regions.size() < 2)
         return {};
+    for (ExPolygon &region : regions) { // offsetting leaves micron sized steps
+        region.contour.douglas_peucker(0.002 * SCALE);
+        for (Polygon &hole : region.holes)
+            hole.douglas_peucker(0.002 * SCALE);
+    }
     // Biggest region last: cut_with_cutters() hands the last region whatever the others leave.
     std::sort(regions.begin(), regions.end(), [](const ExPolygon &a, const ExPolygon &b) { return a.area() < b.area(); });
 
@@ -500,11 +509,150 @@ ColorCut cut_colors(const indexed_triangle_set &mesh, const std::vector<ColorPat
 
 // ---------------------------------------------------------------- acid
 
+// Collapses edges shorter than `limit`. Works on the connectivity, so a closed mesh stays closed.
+static void weld_short_edges(indexed_triangle_set &its, float limit)
+{
+    std::vector<int> root(its.vertices.size());
+    std::iota(root.begin(), root.end(), 0);
+    auto find = [&root](int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; };
+    for (const auto &f : its.indices)
+        for (int k = 0; k < 3; ++k) {
+            const int a = find(f[k]), b = find(f[(k + 1) % 3]);
+            if (a != b && (its.vertices[a] - its.vertices[b]).norm() < limit)
+                root[std::max(a, b)] = std::min(a, b);
+        }
+    std::vector<stl_triangle_vertex_indices> kept;
+    for (const auto &f : its.indices) {
+        const stl_triangle_vertex_indices g(find(f[0]), find(f[1]), find(f[2]));
+        if (g[0] != g[1] && g[1] != g[2] && g[2] != g[0])
+            kept.push_back(g);
+    }
+    its.indices = std::move(kept);
+    its_compactify_vertices(its);
+}
+
+// When the outline of a flat face moves, long thin facets inside it can turn over although the face itself is
+// still fine. Such faces get new facets between the same outline vertices. Returns false if a
+// facet that is not part of a flat face turned over, or an outline runs into itself.
+static bool retriangulate_flipped(indexed_triangle_set &mesh, const std::vector<Vec3d> &normals, const std::vector<Vec3d> &moved)
+{
+    const size_t nf      = mesh.indices.size();
+    auto         flipped = [&](size_t i, const Vec3d &n) {
+        const auto &f = mesh.indices[i];
+        return (moved[f[1]] - moved[f[0]]).cross(moved[f[2]] - moved[f[0]]).dot(n) <= 0.;
+    };
+    std::vector<int> seeds;
+    for (size_t i = 0; i < nf; ++i)
+        if (normals[i].squaredNorm() < 0.5 || flipped(i, normals[i]))
+            seeds.push_back(int(i));
+    if (seeds.empty())
+        return true;
+
+    const std::vector<Vec3i> neighbors = its_face_neighbors(mesh);
+    std::vector<int>         region(nf, -1);
+    std::vector<char>        drop(nf, 0);
+    std::vector<stl_triangle_vertex_indices> added;
+    int regions = 0;
+    // Facets with a usable normal first: hair thin ones then join the flat face next to them.
+    std::stable_partition(seeds.begin(), seeds.end(), [&](int i) { return normals[i].squaredNorm() > 0.5; });
+    for (int seed : seeds) {
+        if (region[seed] >= 0)
+            continue;
+        int start = seed;
+        if (normals[seed].squaredNorm() < 0.5) { // start from the neighbour across the longest edge
+            float longest = -1.f;
+            for (int k = 0; k < 3; ++k) {
+                const int g = neighbors[seed][k];
+                const float l = (mesh.vertices[mesh.indices[seed][k]] - mesh.vertices[mesh.indices[seed][(k + 1) % 3]]).norm();
+                if (g >= 0 && region[g] < 0 && normals[g].squaredNorm() > 0.5 && l > longest) {
+                    longest = l;
+                    start   = g;
+                }
+            }
+            if (start == seed)
+                return false;
+        }
+        const Vec3d n = normals[start], o = mesh.vertices[mesh.indices[start][0]].cast<double>();
+        auto in_plane = [&](int g) {
+            if (normals[g].squaredNorm() > 0.5 && normals[g].dot(n) < 0.99999)
+                return false;
+            for (int k = 0; k < 3; ++k)
+                if (std::abs((mesh.vertices[mesh.indices[g][k]].cast<double>() - o).dot(n)) > 0.002)
+                    return false;
+            return true;
+        };
+        const int        id = regions++;
+        std::vector<int> faces { start };
+        region[start] = id;
+        for (size_t q = 0; q < faces.size(); ++q)
+            for (int k = 0; k < 3; ++k) {
+                const int g = neighbors[faces[q]][k];
+                if (g >= 0 && region[g] < 0 && in_plane(g)) {
+                    region[g] = id;
+                    faces.push_back(g);
+                }
+            }
+        if (region[seed] != id)
+            return false;
+        bool any = false;
+        for (int f : faces)
+            any |= flipped(size_t(f), n);
+        if (!any)
+            continue;
+
+        // Outline of the face, in its own plane.
+        std::set<std::pair<int, int>> outline;
+        for (int f : faces)
+            for (int k = 0; k < 3; ++k) {
+                const int a = mesh.indices[f][k], b = mesh.indices[f][(k + 1) % 3];
+                if (!outline.erase({ b, a }))
+                    outline.insert({ a, b });
+            }
+        const Vec3d u = n.unitOrthogonal(), v = n.cross(u);
+        std::map<int, uint32_t> index;
+        std::vector<int>        vertex;
+        Points                  points;
+        std::set<Point>         unique;
+        Triangulation::HalfEdges edges;
+        for (const auto &[a, b] : outline) {
+            for (int w : { a, b })
+                if (index.emplace(w, uint32_t(points.size())).second) {
+                    const Vec3d d = moved[w] - o;
+                    points.emplace_back(coord_t(std::round(d.dot(u) / SCALING_FACTOR)), coord_t(std::round(d.dot(v) / SCALING_FACTOR)));
+                    vertex.push_back(w);
+                    if (!unique.insert(points.back()).second)
+                        return false;
+                }
+            edges.emplace_back(index[a], index[b]);
+        }
+        std::sort(edges.begin(), edges.end());
+        Triangulation::Indices triangles;
+        try {
+            triangles = Triangulation::triangulate(points, edges);
+        } catch (const std::exception &) {
+            return false;
+        }
+        if (triangles.empty())
+            return false;
+        for (int f : faces)
+            drop[f] = 1;
+        for (const auto &t : triangles)
+            added.emplace_back(vertex[t[0]], vertex[t[1]], vertex[t[2]]);
+    }
+    std::vector<stl_triangle_vertex_indices> kept;
+    for (size_t i = 0; i < nf; ++i)
+        if (!drop[i])
+            kept.push_back(mesh.indices[i]);
+    append(kept, added);
+    mesh.indices = std::move(kept);
+    return its_num_open_edges(mesh) == 0;
+}
+
 static bool erode_all_exact(const indexed_triangle_set &mesh_in, double amount, indexed_triangle_set &out)
 {
     indexed_triangle_set mesh = mesh_in;
     its_merge_vertices(mesh);
-    its_remove_degenerate_faces(mesh);
+    weld_short_edges(mesh, 0.003f);
     if (its_num_open_edges(mesh) != 0)
         return false;
 
@@ -512,7 +660,11 @@ static bool erode_all_exact(const indexed_triangle_set &mesh_in, double amount, 
     std::vector<std::vector<Vec3d>> own(nv);
     std::vector<Vec3d>              normals;
     for (const auto &f : mesh.indices) {
-        normals.push_back(facet_normal(mesh, f));
+        // Hair thin facets left by a cut have no usable normal of their own; their neighbours decide.
+        const Vec3d  p0 = mesh.vertices[f[0]].cast<double>(), p1 = mesh.vertices[f[1]].cast<double>(), p2 = mesh.vertices[f[2]].cast<double>();
+        const double longest = std::max({ (p1 - p0).norm(), (p2 - p1).norm(), (p0 - p2).norm() });
+        const bool   sliver  = (p1 - p0).cross(p2 - p0).norm() < 0.002 * longest;
+        normals.push_back(sliver ? Vec3d(Vec3d::Zero()) : facet_normal(mesh, f));
         for (int k = 0; k < 3; ++k)
             add_direction(own[f[k]], normals.back());
     }
@@ -528,11 +680,8 @@ static bool erode_all_exact(const indexed_triangle_set &mesh_in, double amount, 
                 return false;
         moved[v] -= amount * d;
     }
-    for (size_t i = 0; i < mesh.indices.size(); ++i) {
-        const auto &f = mesh.indices[i];
-        if (normals[i].squaredNorm() > 0.5 && (moved[f[1]] - moved[f[0]]).cross(moved[f[2]] - moved[f[0]]).dot(normals[i]) <= 0.)
-            return false;
-    }
+    if (!retriangulate_flipped(mesh, normals, moved))
+        return false;
     for (size_t v = 0; v < nv; ++v)
         mesh.vertices[v] = moved[v].cast<float>();
     try {
