@@ -230,6 +230,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/Gizmos/GLGizmoWorkshop.hpp
     GUI/OpenScadDialog.cpp
     GUI/OpenScadDialog.hpp
+    GUI/PancakeSlicer.cpp
+    GUI/PancakeSlicer.hpp
     GUI/Gizmos/GLGizmoSeam.cpp
     GUI/Gizmos/GLGizmoSeam.hpp
     GUI/Gizmos/GLGizmoText.cpp

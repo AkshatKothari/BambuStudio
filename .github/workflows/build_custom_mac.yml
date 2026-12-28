@@ -1,7 +1,7 @@
 name: Build my Mac app
 
 # Runs on every change to the custom-features branch, or by hand: Actions tab -> "Build my Mac app" -> Run workflow.
-# The finished app (Apple Silicon, OpenSCAD included) is at the bottom of the run's page, under Artifacts.
+# The finished app (Apple Silicon, OpenSCAD and PancakeSlicer included) is at the bottom of the run's page, under Artifacts.
 
 on:
   push:
@@ -20,6 +20,8 @@ env:
   ARCH: arm64
   OPENSCAD_VERSION: 2026.11-RC1
   OPENSCAD_URL: https://files.openscad.org/rc/OpenSCAD-2026.11-RC1.dmg
+  PANCAKE_VERSION: 0.6.5
+  PANCAKE_SHA256: 7ae0978512bb7b110a0ec38a444c097bc160e5efee86cd837ee584d999783bf0
 
 jobs:
   # Starts within seconds when the account can use GitHub's machines at all. Tells a shortage of Macs from an account problem.
@@ -56,6 +58,17 @@ jobs:
           hdiutil detach mnt
           lipo -archs OpenSCAD.app/Contents/MacOS/OpenSCAD | grep -qw arm64
           codesign --verify --deep OpenSCAD.app && echo "signature ok" || echo "::warning::OpenSCAD has no valid signature"
+
+      - name: Get PancakeSlicer
+        run: |
+          mkdir -p "$RUNNER_TEMP/pancake"
+          cd "$RUNNER_TEMP/pancake"
+          curl -fL --retry 5 -o pancake.dmg "https://github.com/ZimengXiong/PancakeSlicer/releases/download/v$PANCAKE_VERSION/PancakeSlicer-$PANCAKE_VERSION-mac-arm64.dmg"
+          echo "$PANCAKE_SHA256  pancake.dmg" | shasum -a 256 -c
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mnt" pancake.dmg
+          ditto mnt/PancakeSlicer.app PancakeSlicer.app
+          hdiutil detach mnt
+          codesign --verify --deep PancakeSlicer.app && echo "signature ok" || echo "::warning::PancakeSlicer has no valid signature"
 
       - name: Tools
         run: |
@@ -111,6 +124,13 @@ jobs:
           OpenSCAD is free software under the GNU General Public License, version 2 or later.
           Source code: https://files.openscad.org/rc/openscad-$OPENSCAD_VERSION.src.tar.gz
           Website: https://openscad.org
+          EOF
+          ditto "$RUNNER_TEMP/pancake/PancakeSlicer.app" "$APP/Contents/Resources/PancakeSlicer.app"
+          cat > "$APP/Contents/Resources/PancakeSlicer-LICENSE.txt" <<EOF
+          This app comes with an unmodified copy of PancakeSlicer $PANCAKE_VERSION, a separate program by Zimeng Xiong.
+          PancakeSlicer is free software under the GNU Affero General Public License, version 3.
+          Source code: https://github.com/ZimengXiong/PancakeSlicer/tree/v$PANCAKE_VERSION
+          Website: https://pancake.cooking
           EOF
           codesign --force --sign - "$APP"
           codesign --verify "$APP"

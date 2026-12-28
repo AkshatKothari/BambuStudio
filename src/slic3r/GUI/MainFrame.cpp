@@ -38,6 +38,7 @@
 #include "InstanceCheck.hpp"
 #include "I18N.hpp"
 #include "GLCanvas3D.hpp"
+#include "PancakeSlicer.hpp"
 #include "Plater.hpp"
 #include "WebViewDialog.hpp"
 #include "../Utils/Process.hpp"
@@ -3558,6 +3559,9 @@ void MainFrame::init_menubar_as_editor()
             [this]() { return m_tabpanel != nullptr && m_tabpanel->GetSelection() == TabPosition::tp3DEditor; }, []() { return ModelObject::floating_allowed(); }, this);
         append_menu_item(editMenu, wxID_ANY, _L("OpenSCAD") + dots, _L("Make or change a model with OpenSCAD code"),
             [](wxCommandEvent&) { wxGetApp().open_openscad(); }, "", nullptr,
+            [this]() { return m_tabpanel != nullptr && m_tabpanel->GetSelection() == TabPosition::tp3DEditor; }, this);
+        append_menu_item(editMenu, wxID_ANY, _L("Open in PancakeSlicer (curved layers)"), _L("Hand the models over to PancakeSlicer, which can print curved layers"),
+            [](wxCommandEvent&) { open_in_pancake_slicer(); }, "", nullptr,
             [this]() { return m_tabpanel != nullptr && m_tabpanel->GetSelection() == TabPosition::tp3DEditor; }, this);
         //editMenu->AppendSeparator();
         //append_menu_check_item(editMenu, wxID_ANY, _L("Show Model Mesh(TODO)"),
